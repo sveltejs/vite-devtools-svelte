@@ -33,6 +33,7 @@ import {
   isSvelteModule,
 } from './runtime/transform.js';
 import { Collector } from './server/collector.js';
+import type { HotChannel } from './server/collector.js';
 import { captureCompilerWarnings } from './server/compiler-warnings.js';
 import {
   createSvelteDevframe,
@@ -195,7 +196,7 @@ export function svelteDevtools(options: SvelteDevtoolsOptions = {}): Plugin[] {
     configureServer(devServer) {
       server = devServer;
       const generation = ++serverGeneration;
-      collector.attach(devServer.hot);
+      collector.attach(clientChannels(devServer));
       // The watcher closes with its server, so these listeners need no cleanup.
       const sourceChanged = () => collector.sourceChanged();
       devServer.watcher.on('add', sourceChanged);
@@ -373,7 +374,7 @@ export function svelteDevtools(options: SvelteDevtoolsOptions = {}): Plugin[] {
     configureServer(devServer) {
       (globalThis as Record<string, unknown>)[LOAD_RECORDER] = recordLoad;
       // The hot channel closes with its server, so this listener needs no cleanup.
-      devServer.hot.on(HOT_EVENTS.loadProfile, payload => {
+      clientChannels(devServer).on(HOT_EVENTS.loadProfile, payload => {
         const report = parseLoadReport(payload);
         if (report) recordLoad(report);
       });
@@ -404,4 +405,28 @@ export function svelteDevtools(options: SvelteDevtoolsOptions = {}): Plugin[] {
     warningCapturePlugin,
     inspectorPlugin(options.inspector),
   ];
+}
+
+// `server.hot` is only the `client` environment's channel. A Svelte app can
+// also run in another client environment with its own transport (a custom
+// renderer, a native host), and its runtime reports over that channel.
+function clientChannels(server: ViteDevServer): HotChannel {
+  const channels = [
+    server.hot,
+    ...Object.entries(server.environments)
+      .filter(([name, env]) => name !== 'client' && env.config.consumer === 'client')
+      .map(([, env]) => env.hot),
+  ];
+  if (channels.length === 1) return server.hot;
+  return {
+    send: (event, payload) => {
+      for (const channel of channels) channel.send(event, payload);
+    },
+    on: (event, listener) => {
+      for (const channel of channels) channel.on(event, listener);
+    },
+    off: (event, listener) => {
+      for (const channel of channels) channel.off(event, listener);
+    },
+  };
 }

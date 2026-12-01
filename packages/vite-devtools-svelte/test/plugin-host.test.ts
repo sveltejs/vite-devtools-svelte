@@ -96,7 +96,10 @@ describe('devframe host wiring', () => {
     const s = setup({
       environments: {
         client: { moduleGraph: { idToModuleMap: new Map([['a', graphModule(PAGE, [COUNTER])]]) } },
-        ssr: { moduleGraph: { idToModuleMap: new Map([['b', graphModule(COUNTER)]]) } },
+        ssr: {
+          config: { consumer: 'server' },
+          moduleGraph: { idToModuleMap: new Map([['b', graphModule(COUNTER)]]) },
+        },
       },
     });
     const call = await hub(s.plugins);
@@ -114,7 +117,9 @@ describe('devframe host wiring', () => {
     const items = path.join(FIXTURES, 'src/lib/server/items.ts');
     // the fixture's only `export *` is the one under test
     const resolveId = vi.fn().mockResolvedValue({ id: items, external: false });
-    const s = setup({ environments: { ssr: { pluginContainer: { resolveId } } } });
+    const s = setup({
+      environments: { ssr: { config: { consumer: 'server' }, pluginContainer: { resolveId } } },
+    });
     const call = await hub(s.plugins);
     s.configure();
     const endpoints = await call('get-api-endpoints');
@@ -240,6 +245,67 @@ describe('MCP server wiring', () => {
     expect(deps.getRoutes().length).toBeGreaterThan(0);
     expect(deps.getComponentRelations().length).toBeGreaterThan(0);
     expect(deps.sessions).toBeInstanceOf(SessionStore);
+  });
+
+  it('collects from every client environment, not only the browser one', async () => {
+    const nativeListeners = new Map<string, Handler>();
+    const native = {
+      on: (event: string, fn: Handler) => nativeListeners.set(event, fn),
+      off: vi.fn(),
+      send: vi.fn(),
+    };
+    const ssr = { on: vi.fn(), off: vi.fn(), send: vi.fn() };
+    const s = setup();
+    s.server.environments = {
+      native: { config: { consumer: 'client' }, hot: native },
+      ssr: { config: { consumer: 'server' }, hot: ssr },
+    };
+    s.configure();
+    callHook(s.plugins.find(p => p.name.endsWith(':load-profile'))!.configureServer, s.server);
+    const deps = await mcpDeps(s);
+    const component = { id: 1, file: PAGE, name: 'Page', parentId: null, mounted: true };
+    nativeListeners.get('svelte-devtools:components')!(
+      { epoch: 'e1', components: [component] },
+      { send: vi.fn() },
+    );
+
+    nativeListeners.get('svelte-devtools:load-profile')!(
+      { route: '/', file: PAGE, type: 'universal', duration: 5, dataSize: 2 },
+      { send: vi.fn() },
+    );
+
+    expect(deps.getLiveSnapshot().components).toEqual([component]);
+    expect(deps.getLoadProfiles()).toHaveLength(1);
+    expect(native.send).toHaveBeenCalledWith('svelte-devtools:subscription', expect.anything());
+    expect(ssr.on).not.toHaveBeenCalled();
+  });
+
+  it('sends a pull to every client environment and settles on the first reply', async () => {
+    const nativeListeners = new Map<string, Handler>();
+    const native = {
+      on: (event: string, fn: Handler) => nativeListeners.set(event, fn),
+      off: vi.fn(),
+      send: vi.fn(),
+    };
+    const s = setup();
+    s.server.environments = { native: { config: { consumer: 'client' }, hot: native } };
+    s.configure();
+    const deps = await mcpDeps(s);
+
+    const graph = deps.getReactiveGraph();
+    const { requestId } = native.send.mock.calls.findLast(
+      ([e]) => e === 'svelte-devtools:request-reactive-graph',
+    )![1];
+    expect(s.server.hot.send).toHaveBeenCalledWith(
+      'svelte-devtools:request-reactive-graph',
+      expect.objectContaining({ requestId }),
+    );
+    nativeListeners.get('svelte-devtools:reactive-graph')!(
+      { requestId, nodes: [{ id: '1:a' }], edges: [] },
+      { send: vi.fn() },
+    );
+
+    expect((await graph).nodes).toEqual([{ id: '1:a' }]);
   });
 
   it('records load timings the browser sends over the hot channel and drops malformed ones', async () => {
