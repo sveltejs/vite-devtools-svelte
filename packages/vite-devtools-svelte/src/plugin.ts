@@ -374,7 +374,7 @@ export function svelteDevtools(options: SvelteDevtoolsOptions = {}): Plugin[] {
     configureServer(devServer) {
       (globalThis as Record<string, unknown>)[LOAD_RECORDER] = recordLoad;
       // The hot channel closes with its server, so this listener needs no cleanup.
-      devServer.hot.on(HOT_EVENTS.loadProfile, payload => {
+      clientChannels(devServer).on(HOT_EVENTS.loadProfile, payload => {
         const report = parseLoadReport(payload);
         if (report) recordLoad(report);
       });

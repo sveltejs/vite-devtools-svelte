@@ -261,6 +261,7 @@ describe('MCP server wiring', () => {
       ssr: { config: { consumer: 'server' }, hot: ssr },
     };
     s.configure();
+    callHook(s.plugins.find(p => p.name.endsWith(':load-profile'))!.configureServer, s.server);
     const deps = await mcpDeps(s);
     const component = { id: 1, file: PAGE, name: 'Page', parentId: null, mounted: true };
     nativeListeners.get('svelte-devtools:components')!(
@@ -268,9 +269,43 @@ describe('MCP server wiring', () => {
       { send: vi.fn() },
     );
 
+    nativeListeners.get('svelte-devtools:load-profile')!(
+      { route: '/', file: PAGE, type: 'universal', duration: 5, dataSize: 2 },
+      { send: vi.fn() },
+    );
+
     expect(deps.getLiveSnapshot().components).toEqual([component]);
+    expect(deps.getLoadProfiles()).toHaveLength(1);
     expect(native.send).toHaveBeenCalledWith('svelte-devtools:subscription', expect.anything());
     expect(ssr.on).not.toHaveBeenCalled();
+  });
+
+  it('sends a pull to every client environment and settles on the first reply', async () => {
+    const nativeListeners = new Map<string, Handler>();
+    const native = {
+      on: (event: string, fn: Handler) => nativeListeners.set(event, fn),
+      off: vi.fn(),
+      send: vi.fn(),
+    };
+    const s = setup();
+    s.server.environments = { native: { config: { consumer: 'client' }, hot: native } };
+    s.configure();
+    const deps = await mcpDeps(s);
+
+    const graph = deps.getReactiveGraph();
+    const { requestId } = native.send.mock.calls.findLast(
+      ([e]) => e === 'svelte-devtools:request-reactive-graph',
+    )![1];
+    expect(s.server.hot.send).toHaveBeenCalledWith(
+      'svelte-devtools:request-reactive-graph',
+      expect.objectContaining({ requestId }),
+    );
+    nativeListeners.get('svelte-devtools:reactive-graph')!(
+      { requestId, nodes: [{ id: '1:a' }], edges: [] },
+      { send: vi.fn() },
+    );
+
+    expect((await graph).nodes).toEqual([{ id: '1:a' }]);
   });
 
   it('records load timings the browser sends over the hot channel and drops malformed ones', async () => {

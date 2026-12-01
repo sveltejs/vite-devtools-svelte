@@ -495,7 +495,7 @@ describe('loadProfilePlugin recorder', () => {
     const plugins = svelteDevtools();
     resolve(plugins);
     const serverPlugin = plugins.find(p => p.name === 'vite-devtools-svelte:load-profile')!;
-    callHook(serverPlugin.configureServer, { hot: { on: () => {} } });
+    callHook(serverPlugin.configureServer, { hot: { on: () => {} }, environments: {} });
     (globalThis as any).__svelte_devtools_record_load({
       route: '/',
       file: '/r/+page.ts',
