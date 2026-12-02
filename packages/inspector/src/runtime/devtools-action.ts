@@ -75,6 +75,14 @@ function fromDock(e: Event): boolean {
     .some(node => node instanceof Element && node.tagName.startsWith('DEVFRAMES-'));
 }
 
+/** The top layer is a stack: showing the host again puts it above what the page opened since */
+function bringToFront(host: HTMLElement) {
+  if (typeof host.showPopover !== 'function') return;
+  // showing an open popover throws, and the page may have hidden this one
+  if (host.matches(':popover-open')) host.hidePopover();
+  host.showPopover();
+}
+
 /** What the last run of `setup` mounted, torn down when the hub runs the script again */
 let teardown: (() => void) | undefined;
 
@@ -88,6 +96,8 @@ export default function setup(ctx: DockContext): void {
 
   const target = document.createElement('div');
   target.setAttribute('id', 'svelte-inspector-host');
+  // a popover renders in the top layer, so open popovers and modal dialogs cannot cover it
+  target.popover = 'manual';
   document.documentElement.append(target);
 
   const props = {
@@ -98,6 +108,7 @@ export default function setup(ctx: DockContext): void {
     },
     ignore: fromDock,
     onenabledchange(enabled: boolean) {
+      if (enabled) bringToFront(target);
       // sync the dock button when the inspector toggles itself
       if (ctx.current.isActive !== enabled) {
         docks.setActionActive(id, enabled).catch(report('sync the dock button'));

@@ -489,3 +489,95 @@ describe('the menu', () => {
     expect(document.querySelector('#svelte-inspector-overlay')).toBeNull();
   });
 });
+
+/**
+ * happy-dom has no top layer: a stack of what is shown, where showing an open popover throws
+ * like in a browser
+ */
+function fakeTopLayer() {
+  const stack: Element[] = [];
+  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  const originals = { showPopover: proto.showPopover, hidePopover: proto.hidePopover };
+  // oxlint-disable-next-line typescript/unbound-method -- called back with the element as `this`
+  const originalMatches = Element.prototype.matches;
+  proto.showPopover = function (this: Element) {
+    if (stack.includes(this)) throw new DOMException('already open', 'InvalidStateError');
+    stack.push(this);
+  };
+  proto.hidePopover = function (this: Element) {
+    const i = stack.indexOf(this);
+    if (i === -1) throw new DOMException('not open', 'InvalidStateError');
+    stack.splice(i, 1);
+  };
+  (Element.prototype as unknown as Record<string, unknown>).matches = function (
+    this: Element,
+    selector: string,
+  ) {
+    return selector === ':popover-open'
+      ? stack.includes(this)
+      : originalMatches.call(this, selector);
+  };
+  return {
+    stack,
+    restore() {
+      proto.showPopover = originals.showPopover;
+      proto.hidePopover = originals.hidePopover;
+      Element.prototype.matches = originalMatches;
+    },
+  };
+}
+
+const host = () => document.querySelector<HTMLElement>('#svelte-inspector-host')!;
+
+describe('the top layer', () => {
+  let layer: ReturnType<typeof fakeTopLayer>;
+  beforeEach(() => {
+    layer = fakeTopLayer();
+  });
+  afterEach(() => {
+    layer.restore();
+  });
+
+  const open = (tag: string) => {
+    const el = document.createElement(tag);
+    document.body.append(el);
+    layer.stack.push(el);
+    return el;
+  };
+
+  it('is a manual popover, so a click outside or Escape does not close it', () => {
+    start();
+    expect(host().popover).toBe('manual');
+  });
+
+  it('is shown above an open popover and a modal dialog when turned on', async () => {
+    const popover = open('div');
+    const dialog = open('dialog');
+    const { ctx } = start();
+    await ctx.docks.setActionActive('svelte:inspector', true);
+    await settle();
+    expect(layer.stack).toEqual([popover, dialog, host()]);
+  });
+
+  it('moves above what the page opened since, each time it is turned on', async () => {
+    const { ctx } = start();
+    await ctx.docks.setActionActive('svelte:inspector', true);
+    await settle();
+    await ctx.docks.setActionActive('svelte:inspector', false);
+    const dialog = open('dialog');
+    await ctx.docks.setActionActive('svelte:inspector', true);
+    await settle();
+    expect(layer.stack).toEqual([dialog, host()]);
+  });
+
+  it('is shown again when the page hid it', async () => {
+    const { ctx } = start();
+    await ctx.docks.setActionActive('svelte:inspector', true);
+    await settle();
+    await ctx.docks.setActionActive('svelte:inspector', false);
+    host().hidePopover();
+    await ctx.docks.setActionActive('svelte:inspector', true);
+    await settle();
+    expect(layer.stack).toEqual([host()]);
+  });
+});

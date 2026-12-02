@@ -617,6 +617,18 @@ the body listeners -->
   :global(#svelte-inspector-host) {
     direction: ltr;
   }
+  /* undo the user agent popover styles, so the host does not affect the page layout */
+  :global(#svelte-inspector-host:popover-open) {
+    position: fixed;
+    inset: 0 auto auto 0;
+    width: 0;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+  }
 
   *:not(svg *) {
     all: unset;

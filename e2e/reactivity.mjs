@@ -361,6 +361,55 @@ try {
   check('inspector: turned off after Inspect', !(await inspectorOn(page)));
   await closeDockPanel(page);
 
+  // The page's covers are opaque and the label is white, so a white pixel in the label means
+  // nothing is drawn over it
+  const labelVisible = async () => {
+    const box = await page.locator('#svelte-inspector-overlay').boundingBox();
+    if (!box) return false;
+    const shot = await page.screenshot({
+      clip: { x: box.x + 1, y: box.y + 1, width: 1, height: 1 },
+    });
+    const rgb = await page.evaluate(async b64 => {
+      const img = await createImageBitmap(
+        await (await fetch(`data:image/png;base64,${b64}`)).blob(),
+      );
+      const ctx = new OffscreenCanvas(1, 1).getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    }, shot.toString('base64'));
+    return rgb.every(c => c === 255);
+  };
+  const coverPage = (id, tag, color) =>
+    page.evaluate(
+      ([elId, elTag, elColor]) => {
+        const el = document.createElement(elTag);
+        el.id = elId;
+        el.style.cssText = `position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:${elColor}`;
+        if (elTag === 'div') el.popover = 'manual';
+        document.body.append(el);
+        if (elTag === 'div') el.showPopover();
+        else el.showModal();
+      },
+      [id, tag, color],
+    );
+  await coverPage('e2e-popover', 'div', '#00f');
+  await enableInspector(page);
+  check('inspector: the label is above an open popover', await labelVisible());
+  await page.keyboard.press('Alt+KeyX');
+  await coverPage('e2e-dialog', 'dialog', '#f00');
+  await enableInspector(page);
+  check('inspector: the label is above an open popover and a modal dialog', await labelVisible());
+  await page.keyboard.press('Alt+KeyX');
+  await page.evaluate(() => document.querySelector('#svelte-inspector-host').hidePopover());
+  await enableInspector(page);
+  check('inspector: the label is shown again after the page hid its popover', await labelVisible());
+  await page.keyboard.press('Alt+KeyX');
+  await page.evaluate(() => {
+    document.querySelector('#e2e-dialog').close();
+    document.querySelector('#e2e-dialog').remove();
+    document.querySelector('#e2e-popover').remove();
+  });
+
   const E = edgesOf(g);
   const P = n => `${labPage.id}:${n}`;
   const items = byName(g, 'Inventory.items', 'lab/store.svelte.ts');
