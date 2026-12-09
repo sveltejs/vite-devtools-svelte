@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Panels import the RPC layer and the router, which reads the hash on load;
 // nothing is called while loading.
-vi.mock('./rpc.js', () => ({ getCaptureInfo: vi.fn(), getVersions: vi.fn() }));
+vi.mock('./rpc.js', () => ({
+  getCaptureInfo: vi.fn(),
+  getVersions: vi.fn(),
+  getConnectionState: () => ({ status: 'connected', host: 'unknown' }),
+  onConnectionState: () => () => {},
+}));
 vi.stubGlobal('location', { hash: '' });
 
 const { groupLabels, panelById, panels, panelsForView, requestedPanelView, visiblePanels } =

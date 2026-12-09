@@ -11,7 +11,11 @@ vi.doMock('svelte', async (importOriginal: () => Promise<typeof Svelte>) => ({
 /** Fresh module over a fake RPC layer. */
 async function load(rpc: Record<string, unknown>) {
   vi.resetModules();
-  vi.doMock('./rpc.js', () => rpc);
+  vi.doMock('./rpc.js', () => ({
+    getConnectionState: () => ({ status: 'connected', host: 'unknown' }),
+    onConnectionState: () => () => {},
+    ...rpc,
+  }));
   const { captureInfo } = await import('./capture-info.js');
   const { withRoot } = await import('../test/runes.svelte.js');
   return { captureInfo, withRoot };

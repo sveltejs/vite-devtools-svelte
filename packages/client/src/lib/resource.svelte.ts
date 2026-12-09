@@ -5,6 +5,7 @@
  */
 import { getContext, untrack } from 'svelte';
 
+import { connection } from './connection.svelte.js';
 import { errorMessage } from './format.js';
 
 export const PANEL_ACTIVE = Symbol('panel-active');
@@ -139,6 +140,17 @@ export function resource<T>(fetcher: () => Promise<T>, opts: ResourceOptions<T>)
       if (opts.interval) stop = startPolling(opts.interval);
     }
     return () => stop?.();
+  });
+
+  // A load that failed before the connection was trusted (the code entry
+  // gate) would otherwise stay failed until the user retries.
+  $effect(() => {
+    if (
+      connection.state.status === 'connected' &&
+      untrack(() => error !== null && isActive() && (!opts.when || opts.when()))
+    ) {
+      untrack(() => void refresh());
+    }
   });
 
   return {

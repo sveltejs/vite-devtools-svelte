@@ -12,6 +12,8 @@ vi.doMock('svelte', async (importOriginal: () => Promise<typeof Svelte>) => ({
   ...(await importOriginal()),
   getContext: (key: unknown) => context.get(key),
 }));
+const connection = $state({ state: { status: 'connected' } });
+vi.doMock('./connection.svelte.js', () => ({ connection }));
 const { PANEL_ACTIVE, resource } = await import('./resource.svelte.js');
 
 interface Deferred<T> {
@@ -65,6 +67,7 @@ beforeEach(() => {
   doc.hidden = false;
   visibility.length = 0;
   context.clear();
+  connection.state.status = 'connected';
 });
 afterEach(() => {
   for (const stop of roots.splice(0)) stop();
@@ -401,5 +404,37 @@ describe('resource: stale answers', () => {
     f.calls[1]!.resolve(2);
     await Promise.all([a, b]);
     expect(res.data).toBe(2);
+  });
+});
+
+describe('resource: connection', () => {
+  it('reloads a failed load once the connection becomes trusted', async () => {
+    connection.state.status = 'unauthorized';
+    const f = controlled<number>();
+    const { res, flush } = mount(f.fetcher, { initial: 0 });
+    f.last().reject(new Error('Not authorized'));
+    await settle();
+    expect(res.error).toBe('Not authorized');
+    connection.state.status = 'connected';
+    flush();
+    await settle();
+    expect(f.fetcher).toHaveBeenCalledTimes(2);
+    f.last().resolve(3);
+    await settle();
+    expect(res).toMatchObject({ data: 3, error: null });
+  });
+
+  it('leaves a healthy resource alone when the connection comes back', async () => {
+    const f = controlled<number>();
+    const { res, flush } = mount(f.fetcher, { initial: 0 });
+    f.last().resolve(1);
+    await settle();
+    connection.state.status = 'disconnected';
+    flush();
+    connection.state.status = 'connected';
+    flush();
+    await settle();
+    expect(f.fetcher).toHaveBeenCalledTimes(1);
+    expect(res.data).toBe(1);
   });
 });
