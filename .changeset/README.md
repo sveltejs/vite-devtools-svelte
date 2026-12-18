@@ -1,15 +1,15 @@
 # Changesets
 
-This directory contains [changesets](https://github.com/changesets/changesets)
-that drive version bumps, changelog entries, and npm publishes for
-`@sveltejs/vite-devtools-svelte`.
+This directory contains changesets, which pnpm's
+[built-in versioning](https://pnpm.io/versioning) turns into version bumps,
+changelog entries, and npm publishes for `@sveltejs/vite-devtools-svelte`.
 
 ## Workflow
 
 1. Make a change that should ship in a release.
-2. Run `pnpm changeset` and follow the prompts:
-   - Select `@sveltejs/vite-devtools-svelte` (the `svelte-devtools-client`,
-     `playground`, and `site` packages are private and ignored).
+2. Run `pnpm change` and follow the prompts:
+   - Select `@sveltejs/vite-devtools-svelte` (the other packages are private
+     and are never published).
    - Pick the bump type — `patch`, `minor`, or `major` — following
      [semver](https://semver.org/).
    - Write a short summary; this becomes the changelog entry.
@@ -35,4 +35,4 @@ ships.
 - For a release that should not bump the version (docs only, CI tweaks),
   simply do not add a changeset.
 - To preview what the next version would be locally, run
-  `pnpm changeset status --verbose`.
+  `pnpm change status`.

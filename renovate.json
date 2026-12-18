@@ -22,11 +22,6 @@
       "groupName": "type definitions"
     },
     {
-      "description": "Group changesets tooling",
-      "matchPackageNames": ["@changesets/cli", "@changesets/changelog-github"],
-      "groupName": "changesets"
-    },
-    {
       "description": "Group vitest tooling",
       "matchPackageNames": ["/^vitest/", "/^@vitest//"],
       "groupName": "vitest"
