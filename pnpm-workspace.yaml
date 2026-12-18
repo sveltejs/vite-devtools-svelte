@@ -35,9 +35,23 @@ peerDependencyRules:
 dedupeInjectedDeps: false
 
 versioning:
+  # pnpm versions private packages too, so every one of them is listed here.
   ignore:
     - svelte-devtools-client
+    - vite-devtools-svelte-inspector
     - playground
     - site
+    - examples-ui-lib
+    - kit-config
+    - kit-hash
+    - kit-remote
+    - kit-routing
+    - kit-shop
+    - kit-spa
+    - kit-ssg
+    - kit-strict-csp
+    - plain-svelte
+    - svelte-features
+    - svelte-middleware
   changelog:
     storage: repository
