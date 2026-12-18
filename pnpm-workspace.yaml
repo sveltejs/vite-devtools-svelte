@@ -33,3 +33,11 @@ peerDependencyRules:
 # examples/ui-lib plays a published library: keep its injected copy under
 # node_modules (pnpm would otherwise dedupe it back to a symlink).
 dedupeInjectedDeps: false
+
+versioning:
+  ignore:
+    - svelte-devtools-client
+    - playground
+    - site
+  changelog:
+    storage: repository

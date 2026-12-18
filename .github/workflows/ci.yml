@@ -233,22 +233,20 @@ jobs:
         with:
           node-version: '24'
 
-      # Not `changeset status`: it fails on any PR that changes a package
-      # without a changeset, and with --since it lists nothing.
       - name: Pending changesets
         run: |
           for f in $(find .changeset -name '*.md' ! -name README.md | sort); do
             echo "== $f"; sed -n '1,/^---$/{p}' "$f" | sed -n '1,6p'
           done
 
-      # changelog-github looks up PR / author info on GitHub; the workflow's
+      # .changeset/links.js looks up PR / author info on GitHub; the workflow's
       # own read-only token is enough for a public repository.
       - name: Version (in the runner only, not committed)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           if find .changeset -name '*.md' ! -name README.md | grep -q .; then
-            pnpm changeset version
+            pnpm changeset:version
             git --no-pager diff --stat
           else
             echo "No pending changesets (e.g. the Version Packages branch)."
